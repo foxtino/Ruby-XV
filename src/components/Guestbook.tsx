@@ -24,6 +24,7 @@ export const Guestbook: React.FC = () => {
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successNotice, setSuccessNotice] = useState(false);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = subscribeWishes((data) => {
@@ -37,6 +38,7 @@ export const Guestbook: React.FC = () => {
     if (!name.trim() || !message.trim()) return;
 
     setIsSubmitting(true);
+    setErrorNotice(null);
     try {
       await saveWish({
         name: name.trim(),
@@ -51,6 +53,7 @@ export const Guestbook: React.FC = () => {
     } catch (error) {
       console.error('Error saving wish:', error);
       setIsSubmitting(false);
+      setErrorNotice('No se pudo publicar tu mensaje en este momento. Intenta de nuevo.');
     }
   };
 
@@ -106,6 +109,12 @@ export const Guestbook: React.FC = () => {
               </div>
             )}
 
+            {errorNotice && (
+              <div className="mb-4 p-3.5 bg-[#3A0812] border border-[#C41E3A] text-[#FBF7F2] text-xs rounded-xl">
+                {errorNotice}
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label
@@ -118,6 +127,7 @@ export const Guestbook: React.FC = () => {
                   id="wish-name"
                   type="text"
                   required
+                  maxLength={120}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Tu nombre o familia"
@@ -136,6 +146,7 @@ export const Guestbook: React.FC = () => {
                   id="wish-msg"
                   required
                   rows={4}
+                  maxLength={1000}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Escribe tus palabras aquí..."

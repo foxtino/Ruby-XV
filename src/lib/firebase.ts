@@ -3,7 +3,9 @@ import {
   getFirestore,
   collection,
   addDoc,
-  getDocs,
+  getDocsFromServer,
+  getDocFromServer,
+  doc,
   query,
   orderBy,
   onSnapshot
@@ -19,8 +21,49 @@ export const db = firebaseConfig.firestoreDatabaseId
   : getFirestore(app);
 
 export const EVENT_TAG = 'ruby-xv-2026';
-const LOCAL_RSVPS_KEY = 'ruby_xv_rsvps_2026';
-const LOCAL_WISHES_KEY = 'ruby_xv_wishes_2026';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write'
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+// Validate connectivity to Firestore on boot
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+if (typeof window !== 'undefined') {
+  testConnection();
+}
 
 export interface RsvpData {
   id?: string;
@@ -50,7 +93,7 @@ const DEFAULT_WISHES: WishData[] = [
     message:
       'Hija mía, verte llegar a tus quince años llena mi alma de orgullo y felicidad. Que Dios bendiga cada paso de tu camino hoy y siempre.',
     eventTag: EVENT_TAG,
-    createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+    createdAt: new Date(Date.now() - 86400000 * 2).toISOString()
   },
   {
     id: 'ruby-default-2',
@@ -58,7 +101,7 @@ const DEFAULT_WISHES: WishData[] = [
     message:
       '¡Muchas felicidades, Ruby! Que esta nueva etapa esté rodeada de alegría, sueños cumplidos y momentos inolvidables.',
     eventTag: EVENT_TAG,
-    createdAt: new Date(Date.now() - 86400000).toISOString(),
+    createdAt: new Date(Date.now() - 86400000).toISOString()
   }
 ];
 
@@ -72,16 +115,17 @@ function sanitizeFirestoreData<T extends Record<string, any>>(data: T): Record<s
   return sanitized;
 }
 
-// Add RSVP to Firestore with LocalStorage Fallback
+// Save RSVP directly to Firestore (strictly bounded to match firestore.rules)
 export async function saveRsvp(data: Omit<RsvpData, 'createdAt'>): Promise<string> {
+  const clampedGuests = Math.max(0, Math.min(20, Number(data.guestsCount) || 0));
   const rawPayload = {
-    name: data.name,
-    attendance: data.attendance,
-    guestsCount: data.guestsCount,
-    dietaryRestrictions: data.dietaryRestrictions ?? '',
-    busNeeded: data.busNeeded ?? false,
-    songRequest: data.songRequest ?? '',
-    message: data.message ?? '',
+    name: data.name.trim().slice(0, 120),
+    attendance: data.attendance === 'no' ? 'no' : 'yes',
+    guestsCount: data.attendance === 'no' ? 0 : clampedGuests,
+    dietaryRestrictions: (data.dietaryRestrictions ?? '').trim().slice(0, 300),
+    busNeeded: Boolean(data.busNeeded ?? false),
+    songRequest: (data.songRequest ?? '').trim().slice(0, 200),
+    message: (data.message ?? '').trim().slice(0, 1000),
     eventTag: EVENT_TAG,
     createdAt: new Date().toISOString()
   };
@@ -92,20 +136,15 @@ export async function saveRsvp(data: Omit<RsvpData, 'createdAt'>): Promise<strin
     const docRef = await addDoc(rsvpCollection, payload);
     return docRef.id;
   } catch (error) {
-    console.warn('Firestore unavailable, saving RSVP locally:', error);
-    const localRsvps = JSON.parse(localStorage.getItem(LOCAL_RSVPS_KEY) || '[]');
-    const localId = 'local-' + Date.now();
-    localRsvps.push({ id: localId, ...rawPayload });
-    localStorage.setItem(LOCAL_RSVPS_KEY, JSON.stringify(localRsvps));
-    return localId;
+    handleFirestoreError(error, OperationType.CREATE, 'rsvps');
   }
 }
 
-// Add Wish to Firestore with LocalStorage Fallback
+// Save Wish directly to Firestore (strictly bounded to match firestore.rules)
 export async function saveWish(data: Omit<WishData, 'createdAt'>): Promise<string> {
   const rawPayload = {
-    name: data.name,
-    message: data.message,
+    name: data.name.trim().slice(0, 120),
+    message: data.message.trim().slice(0, 1000),
     eventTag: EVENT_TAG,
     createdAt: new Date().toISOString()
   };
@@ -116,38 +155,13 @@ export async function saveWish(data: Omit<WishData, 'createdAt'>): Promise<strin
     const docRef = await addDoc(wishesCollection, payload);
     return docRef.id;
   } catch (error) {
-    console.warn('Firestore unavailable, saving wish locally:', error);
-    const localWishes = JSON.parse(localStorage.getItem(LOCAL_WISHES_KEY) || '[]');
-    const localId = 'local-' + Date.now();
-    const newWish = { id: localId, ...rawPayload };
-    localWishes.unshift(newWish);
-    localStorage.setItem(LOCAL_WISHES_KEY, JSON.stringify(localWishes));
-    return localId;
+    handleFirestoreError(error, OperationType.CREATE, 'wishes');
   }
-}
-
-function deduplicateById<T extends { id?: string }>(items: T[]): T[] {
-  const seen = new Set<string>();
-  const result: T[] = [];
-  for (const item of items) {
-    if (item.id) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        result.push(item);
-      }
-    } else {
-      result.push(item);
-    }
-  }
-  return result;
 }
 
 // Subscribe to real-time Wishes scoped to Ruby's XV Años
 export function subscribeWishes(callback: (wishes: WishData[]) => void) {
-  const localWishes: WishData[] = JSON.parse(localStorage.getItem(LOCAL_WISHES_KEY) || '[]');
-  const initialList = localWishes.length > 0 ? localWishes : DEFAULT_WISHES;
-
-  callback(deduplicateById(initialList));
+  callback(DEFAULT_WISHES);
 
   try {
     const wishesCollection = collection(db, 'wishes');
@@ -157,47 +171,37 @@ export function subscribeWishes(callback: (wishes: WishData[]) => void) {
       q,
       (snapshot) => {
         const firestoreWishes: WishData[] = snapshot.docs
-          .map((doc) => ({
-            id: doc.id,
-            ...(doc.data() as Omit<WishData, 'id'>)
+          .map((docSnap) => ({
+            id: docSnap.id,
+            ...(docSnap.data() as Omit<WishData, 'id'>)
           }))
           .filter((item) => item.eventTag === EVENT_TAG);
 
-        const savedLocal: WishData[] = JSON.parse(localStorage.getItem(LOCAL_WISHES_KEY) || '[]');
-        const combined =
-          firestoreWishes.length > 0
-            ? [...firestoreWishes, ...savedLocal]
-            : savedLocal.length > 0
-            ? savedLocal
-            : DEFAULT_WISHES;
-        callback(deduplicateById(combined));
+        callback(firestoreWishes.length > 0 ? firestoreWishes : DEFAULT_WISHES);
       },
       (error) => {
-        console.warn('Firestore listener fallback mode:', error?.message || error);
+        console.error('Firestore wishes listener error:', error?.message || error);
       }
     );
   } catch (error) {
-    console.warn('Could not setup Firestore listener:', error);
+    console.error('Could not setup Firestore wishes listener:', error);
     return () => {};
   }
 }
 
-// Fetch all RSVPs scoped to Ruby's XV Años for admin view
+// Fetch all RSVPs directly from Firestore server for admin view
 export async function fetchAllRsvps(): Promise<RsvpData[]> {
   try {
     const rsvpCollection = collection(db, 'rsvps');
     const q = query(rsvpCollection, orderBy('createdAt', 'desc'));
-    const snapshot = await getDocs(q);
-    const firestoreData = snapshot.docs
-      .map((doc) => ({
-        id: doc.id,
-        ...(doc.data() as Omit<RsvpData, 'id'>)
+    const snapshot = await getDocsFromServer(q);
+    return snapshot.docs
+      .map((docSnap) => ({
+        id: docSnap.id,
+        ...(docSnap.data() as Omit<RsvpData, 'id'>)
       }))
       .filter((item) => item.eventTag === EVENT_TAG);
-    const localRsvps: RsvpData[] = JSON.parse(localStorage.getItem(LOCAL_RSVPS_KEY) || '[]');
-    return deduplicateById([...firestoreData, ...localRsvps]);
   } catch (error) {
-    console.warn('Error fetching RSVPs from Firestore, loading local:', error);
-    return deduplicateById(JSON.parse(localStorage.getItem(LOCAL_RSVPS_KEY) || '[]'));
+    handleFirestoreError(error, OperationType.LIST, 'rsvps');
   }
 }

@@ -32,12 +32,20 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [rsvpError, setRsvpError] = useState<string | null>(null);
 
   const loadRsvps = async () => {
     setLoading(true);
-    const data = await fetchAllRsvps();
-    setRsvps(data);
-    setLoading(false);
+    setRsvpError(null);
+    try {
+      const data = await fetchAllRsvps();
+      setRsvps(data);
+    } catch (err) {
+      console.error('Error loading RSVPs:', err);
+      setRsvpError('No se pudieron cargar las confirmaciones desde Firebase. Intenta actualizar.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -328,6 +336,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                       </div>
                     </div>
 
+                    {rsvpError && (
+                      <div className="p-3 bg-[#3A0812] border border-[#C41E3A] rounded-xl text-xs text-[#FBF7F2]">
+                        {rsvpError}
+                      </div>
+                    )}
+
                     {/* RSVPs Table */}
                     <div className="overflow-x-auto flex-1 border border-[#4A1822] rounded-xl bg-[#140407]">
                       <table className="w-full text-left text-xs text-[#E8D5CE]">
@@ -337,6 +351,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                             <th className="p-3">Estatus</th>
                             <th className="p-3">Pases</th>
                             <th className="p-3">Mensaje</th>
+                            <th className="p-3">Fecha</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#4A1822]/50">
@@ -361,14 +376,24 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                                 <td className="p-3 tabular-nums">
                                   {rsvp.attendance === 'yes' ? rsvp.guestsCount : 0}
                                 </td>
-                                <td className="p-3 text-[#B89B93] max-w-[260px] truncate">
+                                <td className="p-3 text-[#B89B93] max-w-[240px] truncate">
                                   {rsvp.message || '—'}
+                                </td>
+                                <td className="p-3 text-[#B89B93] tabular-nums whitespace-nowrap">
+                                  {rsvp.createdAt
+                                    ? new Date(rsvp.createdAt).toLocaleDateString('es-MX', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        hour: '2-digit',
+                                        minute: '2-digit'
+                                      })
+                                    : '—'}
                                 </td>
                               </tr>
                             ))
                           ) : (
                             <tr>
-                              <td colSpan={4} className="p-6 text-center text-[#B89B93] italic">
+                              <td colSpan={5} className="p-6 text-center text-[#B89B93] italic">
                                 {loading
                                   ? 'Cargando confirmaciones...'
                                   : 'Aún no hay confirmaciones registradas.'}

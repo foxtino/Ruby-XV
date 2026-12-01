@@ -1,81 +1,105 @@
 {
   "entities": {
-    "rsvps": {
-      "title": "RSVPs",
-      "description": "Confirmaciones de asistencia a la boda",
+    "Rsvp": {
+      "title": "RSVP Confirmation",
+      "description": "Confirmación de asistencia para los XV Años de Ruby",
       "type": "object",
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
         },
         "attendance": {
-          "type": "string"
+          "type": "string",
+          "enum": ["yes", "no"]
         },
         "guestsCount": {
           "type": "number"
         },
         "dietaryRestrictions": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 300
         },
         "busNeeded": {
           "type": "boolean"
         },
+        "songRequest": {
+          "type": "string",
+          "maxLength": 200
+        },
         "message": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 1000
+        },
+        "eventTag": {
+          "type": "string",
+          "maxLength": 64
         },
         "createdAt": {
-          "type": "string"
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
         }
       },
-      "required": [
-        "name",
-        "attendance",
-        "createdAt"
-      ]
+      "required": ["name", "attendance", "guestsCount", "createdAt"]
     },
-    "wishes": {
-      "title": "Wishes",
-      "description": "Mensajes de buenos deseos de los invitados",
+    "Wish": {
+      "title": "Guestbook Wish",
+      "description": "Mensaje de buenos deseos en el muro de Ruby",
       "type": "object",
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
         },
         "message": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "eventTag": {
+          "type": "string",
+          "maxLength": 64
         },
         "createdAt": {
-          "type": "string"
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
         }
       },
-      "required": [
-        "name",
-        "message",
-        "createdAt"
-      ]
+      "required": ["name", "message", "createdAt"]
     },
-    "gallery_images": {
-      "title": "Gallery Images",
-      "description": "Imágenes subidas a ImgBB para la galería de la quinceañera",
+    "GalleryImage": {
+      "title": "Gallery Image",
+      "description": "Imagen alojada en ImgBB para la galería de XV Años de Ruby",
       "type": "object",
       "properties": {
+        "imgbbId": {
+          "type": "string",
+          "maxLength": 128
+        },
         "title": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 200
         },
         "url": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
         },
         "displayUrl": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 1000
         },
         "thumbUrl": {
-          "type": "string"
-        },
-        "imgbbId": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 1000
         },
         "deleteUrl": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 1000
         },
         "width": {
           "type": "number"
@@ -89,14 +113,31 @@
         "inGallery": {
           "type": "boolean"
         },
+        "eventTag": {
+          "type": "string",
+          "maxLength": 64
+        },
         "createdAt": {
-          "type": "string"
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
         }
       },
-      "required": [
-        "url",
-        "createdAt"
-      ]
+      "required": ["url", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/Rsvp" },
+      "description": "Confirmaciones de asistencia RSVP de los invitados"
+    },
+    "/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/Wish" },
+      "description": "Mensajes publicados en el muro de buenos deseos"
+    },
+    "/gallery_images/{imageId}": {
+      "schema": { "$ref": "#/entities/GalleryImage" },
+      "description": "Imágenes adicionales subidas a ImgBB para la galería"
     }
   }
 }

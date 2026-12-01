@@ -1,16 +1,109 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidRsvp(data) {
+      return data.keys().hasAll(['name', 'attendance', 'guestsCount', 'createdAt'])
+        && data.keys().hasOnly([
+          'name',
+          'attendance',
+          'guestsCount',
+          'dietaryRestrictions',
+          'busNeeded',
+          'songRequest',
+          'message',
+          'eventTag',
+          'createdAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.attendance is string && (data.attendance == 'yes' || data.attendance == 'no')
+        && data.guestsCount is number && data.guestsCount >= 0 && data.guestsCount <= 20
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
+        && (!('dietaryRestrictions' in data) || (data.dietaryRestrictions is string && data.dietaryRestrictions.size() <= 300))
+        && (!('busNeeded' in data) || data.busNeeded is bool)
+        && (!('songRequest' in data) || (data.songRequest is string && data.songRequest.size() <= 200))
+        && (!('message' in data) || (data.message is string && data.message.size() <= 1000))
+        && (!('eventTag' in data) || (data.eventTag is string && data.eventTag.size() <= 64));
+    }
+
+    function isValidWish(data) {
+      return data.keys().hasAll(['name', 'message', 'createdAt'])
+        && data.keys().hasOnly(['name', 'message', 'eventTag', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
+        && (!('eventTag' in data) || (data.eventTag is string && data.eventTag.size() <= 64));
+    }
+
+    function isValidGalleryImage(data) {
+      return data.keys().hasAll(['url', 'createdAt'])
+        && data.keys().hasOnly([
+          'imgbbId',
+          'title',
+          'url',
+          'displayUrl',
+          'thumbUrl',
+          'deleteUrl',
+          'width',
+          'height',
+          'size',
+          'inGallery',
+          'eventTag',
+          'createdAt'
+        ])
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 1000
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
+        && (!('imgbbId' in data) || (data.imgbbId is string && data.imgbbId.size() <= 128))
+        && (!('title' in data) || (data.title is string && data.title.size() <= 200))
+        && (!('displayUrl' in data) || (data.displayUrl is string && data.displayUrl.size() <= 1000))
+        && (!('thumbUrl' in data) || (data.thumbUrl is string && data.thumbUrl.size() <= 1000))
+        && (!('deleteUrl' in data) || (data.deleteUrl is string && data.deleteUrl.size() <= 1000))
+        && (!('width' in data) || (data.width is number && data.width >= 0))
+        && (!('height' in data) || (data.height is number && data.height >= 0))
+        && (!('size' in data) || (data.size is number && data.size >= 0))
+        && (!('inGallery' in data) || data.inGallery is bool)
+        && (!('eventTag' in data) || (data.eventTag is string && data.eventTag.size() <= 64));
+    }
+
     match /rsvps/{rsvpId} {
-      allow read, create: if true;
-      allow update, delete: if request.auth != null;
+      allow read: if true;
+      allow create: if isValidId(rsvpId) && isValidRsvp(incoming());
+      allow update, delete: if isSignedIn();
     }
+
     match /wishes/{wishId} {
-      allow read, create: if true;
-      allow update, delete: if request.auth != null;
+      allow read: if true;
+      allow create: if isValidId(wishId) && isValidWish(incoming());
+      allow update, delete: if isSignedIn();
     }
+
     match /gallery_images/{imageId} {
-      allow read, create, update, delete: if true;
+      allow read: if true;
+      allow create: if isValidId(imageId) && isValidGalleryImage(incoming());
+      allow update: if isValidId(imageId)
+        && isValidGalleryImage(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['inGallery']);
+      allow delete: if isValidId(imageId);
     }
   }
 }

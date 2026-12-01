@@ -119,6 +119,7 @@ export const RsvpForm: React.FC = () => {
                     id="rsvp-name"
                     type="text"
                     required
+                    maxLength={120}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Ej. Familia Ceballos o tu nombre completo"
@@ -204,6 +205,7 @@ export const RsvpForm: React.FC = () => {
                   <textarea
                     id="rsvp-message"
                     rows={3}
+                    maxLength={1000}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder="Escribe unas palabras especiales o buenos deseos..."
